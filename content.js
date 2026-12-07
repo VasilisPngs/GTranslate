@@ -92,7 +92,13 @@
 
   @media (prefers-contrast: more) {
     .panel {
-      --md-sys-color-on-surface-variant: #434345;
+      --md-sys-color-on-surface-variant: #232426;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .panel {
+      border: 1px solid CanvasText;
     }
   }
 
@@ -208,11 +214,11 @@
   const isSelectionInsidePopup = () => {
     if (!popupHost) return false;
 
-    const node = getActiveSelection(sessionTarget)?.anchorNode;
+    const node = popupHost.shadowRoot.getSelection().anchorNode;
 
     if (!node) return false;
 
-    return popupHost.contains(node) || node.getRootNode() === popupHost.shadowRoot;
+    return node.getRootNode() === popupHost.shadowRoot;
   };
 
   const getPointerAnchor = (event, target) => {
@@ -457,6 +463,7 @@
     if (event.button !== 0) return;
 
     const target = event.target;
+    const origin = event.composedPath()[0];
 
     if (popupHost && target instanceof Node && popupHost.contains(target)) return;
 
@@ -466,17 +473,17 @@
 
     await scheduler.yield();
 
-    const selectedText = getSelectedText(target);
+    const selectedText = getSelectedText(origin);
 
     if (selectedText === previousText) return;
 
-    if (shouldSkipSelection(selectedText) || isBlockedSelectionTarget(target)) return;
+    if (shouldSkipSelection(selectedText) || isBlockedSelectionTarget(origin)) return;
 
-    const anchor = getSelectionAnchor(event, target);
+    const anchor = getSelectionAnchor(event, origin);
     const requestId = ++activeRequestId;
 
     startSession(selectedText, target);
-    showPopup(selectedText, anchor, target, requestId);
+    showPopup(selectedText, anchor, origin, requestId);
   };
 
   const handleSelectionChange = () => {
