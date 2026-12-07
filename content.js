@@ -10,7 +10,7 @@
   const SCROLL_LISTENER_OPTIONS = { capture: true };
   const CLOSING_ATTRIBUTE = "data-closing";
   const FONT_FAMILY = "GTranslate Google Sans";
-  const FONT_SIZE = "14px";
+  const FONT_SIZE = "0.875em";
   const FONT_WEIGHT = "400 700";
   const FONT_FILES = [
     {
@@ -58,7 +58,7 @@
     --md-sys-shape-corner-medium: 12px;
     --md-sys-typescale-body-medium-font: "${FONT_FAMILY}", system-ui, sans-serif;
     --md-sys-typescale-body-medium-size: ${FONT_SIZE};
-    --md-sys-typescale-body-medium-line-height: 20px;
+    --md-sys-typescale-body-medium-line-height: calc(20 / 14);
     --md-sys-typescale-body-medium-tracking: 0.25px;
     --md-sys-typescale-body-medium-weight: 400;
     --md-sys-motion-spring-fast-spatial: 359ms linear(0, 0.053, 0.1817, 0.3473, 0.5207, 0.6822, 0.8197, 0.928, 1.0062, 1.057, 1.0847, 1.0945, 1.0916, 1.0806, 1.0654, 1.0489, 1.0333, 1.0197, 1.0088, 1.0008, 0.9954, 0.9924, 0.9911, 0.9912, 0.9921, 0.9935, 0.995, 0.9965, 0.9979, 1);
