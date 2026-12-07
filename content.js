@@ -333,6 +333,7 @@
     root.adoptedStyleSheets = [getPopupStyleSheet()];
     panel.className = "panel";
     result.className = "result";
+    result.lang = "el";
     result.dir = "auto";
     result.textContent = resultText;
 
@@ -347,8 +348,14 @@
   const closePopup = async (host) => {
     host.setAttribute(CLOSING_ATTRIBUTE, "");
 
-    await Promise.allSettled(host.shadowRoot.getAnimations().map((animation) => animation.finished));
+    const controller = new AbortController();
 
+    await Promise.race([
+      Promise.allSettled(host.shadowRoot.getAnimations().map((animation) => animation.finished)),
+      new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { signal: controller.signal }))
+    ]);
+
+    controller.abort();
     host.remove();
   };
 
