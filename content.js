@@ -7,7 +7,6 @@
   const MIN_SELECTION_LENGTH = 2;
   const MAX_SELECTION_LENGTH = 1000;
   const SKIPPED_SELECTION_SELECTOR = "code, pre, kbd, samp";
-  const SCROLL_LISTENER_OPTIONS = { capture: true };
   const CLOSING_ATTRIBUTE = "data-closing";
   const FONT_FAMILY = "GTranslate Google Sans";
   const FONT_SIZE = "0.875em";
@@ -26,8 +25,7 @@
     }
   ];
 
-  const LETTER_PATTERN = /\p{L}/u;
-  const NON_GREEK_LETTER_PATTERN = /[^\P{L}\p{Script=Greek}]/u;
+  const NON_GREEK_LETTER_PATTERN = /[\p{L}--\p{Script=Greek}]/v;
   const SKIPPED_TEXT_PATTERNS = [
     /^https?:\/\//i,
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -44,6 +42,10 @@
     left: var(--popup-left) !important;
     top: var(--popup-top) !important;
     visibility: var(--popup-visibility, hidden) !important;
+  }
+
+  :host([${CLOSING_ATTRIBUTE}]) {
+    pointer-events: none !important;
   }
 
   :host::backdrop {
@@ -108,21 +110,15 @@
     }
   }
 
-  .panel,
-  .result {
-    font-family: var(--md-sys-typescale-body-medium-font);
-    font-weight: var(--md-sys-typescale-body-medium-weight);
-    font-style: normal;
-    font-optical-sizing: auto;
-    text-transform: none;
-  }
-
   .result {
     margin: 0;
     padding: 4px 16px;
+    font-family: var(--md-sys-typescale-body-medium-font);
     font-size: var(--md-sys-typescale-body-medium-size);
+    font-weight: var(--md-sys-typescale-body-medium-weight);
     line-height: var(--md-sys-typescale-body-medium-line-height);
     letter-spacing: var(--md-sys-typescale-body-medium-tracking);
+    font-optical-sizing: auto;
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }
@@ -136,7 +132,7 @@
   let popupStyleSheet = null;
   let fontFaces = null;
   let popupHost = null;
-  let sessionActive = false;
+  let sessionController = null;
   let sessionSourceText = "";
   let sessionTarget = null;
   let activeRequestId = 0;
@@ -192,13 +188,11 @@
   const shouldSkipSelection = (value) => {
     if (value.length < MIN_SELECTION_LENGTH || value.length > MAX_SELECTION_LENGTH) return true;
 
-    if (!LETTER_PATTERN.test(value) || !NON_GREEK_LETTER_PATTERN.test(value)) return true;
+    if (!NON_GREEK_LETTER_PATTERN.test(value)) return true;
 
     if (SKIPPED_TEXT_PATTERNS.some((pattern) => pattern.test(value))) return true;
 
-    const compact = value.replaceAll(" ", "");
-
-    return SKIPPED_COMPACT_TEXT_PATTERN.test(compact) && DIGIT_PATTERN.test(compact);
+    return SKIPPED_COMPACT_TEXT_PATTERN.test(value) && DIGIT_PATTERN.test(value);
   };
 
   const isBlockedSelectionTarget = (target) => {
@@ -235,34 +229,38 @@
     };
   };
 
-  const getRectsAnchor = (clientRects) => {
+  const getRectsAnchor = (clientRects, bounds = null) => {
     if (!clientRects.length) return null;
 
     let minX = Infinity;
     let maxX = -Infinity;
     let top = Infinity;
     let bottom = -Infinity;
-    let validCount = 0;
-
-    const baseLineHeight = clientRects[0].height || 20;
-    const maxLineHeight = Math.max(48, baseLineHeight * 2.2);
+    let maxLineHeight = 0;
 
     for (const r of clientRects) {
       if (r.width === 0 || r.height === 0) continue;
 
-      if (r.height > maxLineHeight) break;
+      const left = bounds ? Math.max(r.left, bounds.left) : r.left;
+      const right = bounds ? Math.min(r.right, bounds.right) : r.right;
+      const rTop = bounds ? Math.max(r.top, bounds.top) : r.top;
+      const rBottom = bounds ? Math.min(r.bottom, bounds.bottom) : r.bottom;
 
-      if (validCount > 0 && r.top - bottom > maxLineHeight) break;
+      if (left >= right || rTop >= rBottom) continue;
 
-      if (r.left < minX) minX = r.left;
-      if (r.right > maxX) maxX = r.right;
-      if (r.top < top) top = r.top;
-      if (r.bottom > bottom) bottom = r.bottom;
+      if (!maxLineHeight) {
+        maxLineHeight = Math.max(48, r.height * 2.2);
+      } else if (r.height > maxLineHeight || rTop - bottom > maxLineHeight) {
+        break;
+      }
 
-      validCount++;
+      if (left < minX) minX = left;
+      if (right > maxX) maxX = right;
+      if (rTop < top) top = rTop;
+      if (rBottom > bottom) bottom = rBottom;
     }
 
-    if (!validCount) return null;
+    if (!maxLineHeight) return null;
 
     return {
       x: minX + (maxX - minX) / 2,
@@ -283,7 +281,9 @@
   const getSelectionAnchor = (event, target) => {
     const editable = getEditableElement();
 
-    if (editable) return getRectsAnchor(getEditableClientRects(editable)) ?? getPointerAnchor(event, target);
+    if (editable) {
+      return getRectsAnchor(getEditableClientRects(editable), editable.getBoundingClientRect()) ?? getPointerAnchor(event, target);
+    }
 
     const selection = getActiveSelection(target);
 
@@ -293,9 +293,9 @@
   };
 
   const getPopupPlacement = (height, anchor) => {
-    const viewportHeight = window.visualViewport?.height ?? document.documentElement.clientHeight;
-    const spaceBelow = Math.max(0, viewportHeight - anchor.bottom - POPUP_OFFSET * 2);
-    const spaceAbove = Math.max(0, anchor.top - POPUP_OFFSET * 2);
+    const { offsetTop, height: viewportHeight } = window.visualViewport;
+    const spaceBelow = Math.max(0, offsetTop + viewportHeight - anchor.bottom - POPUP_OFFSET * 2);
+    const spaceAbove = Math.max(0, anchor.top - offsetTop - POPUP_OFFSET * 2);
     const below = height <= spaceBelow || (height > spaceAbove && spaceBelow >= spaceAbove);
 
     return {
@@ -305,10 +305,11 @@
   };
 
   const getPopupX = (width, anchorX) => {
-    const viewportWidth = window.visualViewport?.width ?? document.documentElement.clientWidth;
-    const maxX = Math.max(POPUP_OFFSET, viewportWidth - width - POPUP_OFFSET);
+    const { offsetLeft, width: viewportWidth } = window.visualViewport;
+    const minX = offsetLeft + POPUP_OFFSET;
+    const maxX = Math.max(minX, offsetLeft + viewportWidth - width - POPUP_OFFSET);
 
-    return Math.min(Math.max(anchorX - width / 2, POPUP_OFFSET), maxX);
+    return Math.min(Math.max(anchorX - width / 2, minX), maxX);
   };
 
   const getPopupStyleSheet = () => {
@@ -402,31 +403,42 @@
     dismissPopup();
   };
 
+  const handleVisibilityChange = () => {
+    if (document.hidden) dismissPopup();
+  };
+
+  const handleSelectionChange = () => {
+    if (isSelectionInsidePopup()) return;
+
+    if (getSelectedText(sessionTarget) === sessionSourceText) return;
+
+    dismissPopup();
+  };
+
   const startSession = (sourceText, target) => {
     sessionSourceText = sourceText;
     sessionTarget = target;
 
-    if (sessionActive) return;
+    if (sessionController) return;
 
-    sessionActive = true;
+    sessionController = new AbortController();
+    const { signal } = sessionController;
 
-    document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("scroll", handleScroll, SCROLL_LISTENER_OPTIONS);
-    window.addEventListener("resize", dismissPopup);
-    window.addEventListener("blur", dismissPopup);
+    document.addEventListener("keydown", handleKeyDown, { signal });
+    document.addEventListener("scroll", handleScroll, { capture: true, passive: true, signal });
+    document.addEventListener("selectionchange", handleSelectionChange, { signal });
+    document.addEventListener("visibilitychange", handleVisibilityChange, { signal });
+    window.addEventListener("resize", dismissPopup, { signal });
+    window.addEventListener("blur", dismissPopup, { signal });
   };
 
   const endSession = () => {
-    if (!sessionActive) return;
+    if (!sessionController) return;
 
-    sessionActive = false;
+    sessionController.abort();
+    sessionController = null;
     sessionSourceText = "";
     sessionTarget = null;
-
-    document.removeEventListener("keydown", handleKeyDown);
-    document.removeEventListener("scroll", handleScroll, SCROLL_LISTENER_OPTIONS);
-    window.removeEventListener("resize", dismissPopup);
-    window.removeEventListener("blur", dismissPopup);
   };
 
   const translateText = async (text) => {
@@ -498,16 +510,5 @@
     showPopup(selectedText, anchor, origin, requestId);
   };
 
-  const handleSelectionChange = () => {
-    if (!sessionActive) return;
-
-    if (isSelectionInsidePopup()) return;
-
-    if (getSelectedText(sessionTarget) === sessionSourceText) return;
-
-    dismissPopup();
-  };
-
-  document.addEventListener("mouseup", handleMouseUp);
-  document.addEventListener("selectionchange", handleSelectionChange);
+  document.addEventListener("mouseup", handleMouseUp, { passive: true });
 })();

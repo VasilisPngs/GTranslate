@@ -45,7 +45,12 @@ const fetchTranslation = async (sourceText, signal) => {
     q: sourceText
   });
 
-  const response = await fetch(`${TRANSLATE_URL}?${params}`, { signal });
+  const response = await fetch(TRANSLATE_URL, {
+    method: "POST",
+    body: params,
+    credentials: "omit",
+    signal
+  });
 
   if (!response.ok) return { text: null, isTargetLang: false };
 
@@ -115,13 +120,14 @@ browser.runtime.onMessage.addListener(async (request, sender) => {
 
   if (!sourceText) return { result: null };
 
-  const cached = readCache(sourceText);
-
-  if (cached !== undefined) return { result: cached };
-
   const requestKey = getRequestKey(sender);
 
   activeControllers.get(requestKey)?.abort();
+  activeControllers.delete(requestKey);
+
+  const cached = readCache(sourceText);
+
+  if (cached !== undefined) return { result: cached };
 
   const controller = new AbortController();
 
