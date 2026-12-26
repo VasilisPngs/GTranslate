@@ -11,7 +11,6 @@
   const CLOSING_ATTRIBUTE = "data-closing";
   const FONT_FAMILY = "GTranslate Google Sans";
   const FONT_SIZE = "0.875em";
-  const FONT_WEIGHT = "400 700";
   const FONT_FILES = [
     {
       file: "fonts/google-sans-greek.woff2",
@@ -52,14 +51,14 @@
   }
 
   .panel {
-    --md-sys-color-surface-container: light-dark(#f0edef, #19191b);
-    --md-sys-color-on-surface-variant: #5f5f61;
-    --md-sys-color-on-surface: #e3e3e3;
+    --md-sys-color-surface-container: light-dark(#ededf6, #171a1f);
+    --md-sys-color-on-surface-variant: #5c5f68;
+    --md-sys-color-on-surface: #e3e5f0;
     --md-sys-shape-corner-medium: 12px;
     --md-sys-typescale-body-medium-font: "${FONT_FAMILY}", system-ui, sans-serif;
     --md-sys-typescale-body-medium-size: ${FONT_SIZE};
     --md-sys-typescale-body-medium-line-height: calc(20 / 14);
-    --md-sys-typescale-body-medium-tracking: 0.25px;
+    --md-sys-typescale-body-medium-tracking: calc(0.25 / 14 * 1em);
     --md-sys-typescale-body-medium-weight: 400;
     --md-sys-motion-spring-fast-spatial: 359ms linear(0, 0.053, 0.1817, 0.3473, 0.5207, 0.6822, 0.8197, 0.928, 1.0062, 1.057, 1.0847, 1.0945, 1.0916, 1.0806, 1.0654, 1.0489, 1.0333, 1.0197, 1.0088, 1.0008, 0.9954, 0.9924, 0.9911, 0.9912, 0.9921, 0.9935, 0.995, 0.9965, 0.9979, 1);
     --md-sys-motion-spring-fast-effects: 149ms linear(0, 0.1788, 0.4524, 0.6683, 0.8099, 0.8949, 0.9434, 0.97, 0.9844, 0.992, 0.9959, 0.9979, 1);
@@ -92,7 +91,8 @@
 
   @media (prefers-contrast: more) {
     .panel {
-      --md-sys-color-on-surface-variant: #232426;
+      --md-sys-color-on-surface-variant: #21242c;
+      --md-sys-color-on-surface: #ffffff;
     }
   }
 
@@ -113,7 +113,7 @@
     font-family: var(--md-sys-typescale-body-medium-font);
     font-weight: var(--md-sys-typescale-body-medium-weight);
     font-style: normal;
-    letter-spacing: var(--md-sys-typescale-body-medium-tracking);
+    font-optical-sizing: auto;
     text-transform: none;
   }
 
@@ -122,7 +122,9 @@
     padding: 4px 16px;
     font-size: var(--md-sys-typescale-body-medium-size);
     line-height: var(--md-sys-typescale-body-medium-line-height);
+    letter-spacing: var(--md-sys-typescale-body-medium-tracking);
     overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
 
   .result::selection {
@@ -319,7 +321,7 @@
   };
 
   const loadFont = (text) => {
-    fontFaces ??= FONT_FILES.map(({ file, unicodeRange }) => new FontFace(FONT_FAMILY, `url("${browser.runtime.getURL(file)}")`, { weight: FONT_WEIGHT, unicodeRange }));
+    fontFaces ??= FONT_FILES.map(({ file, unicodeRange }) => new FontFace(FONT_FAMILY, `url("${browser.runtime.getURL(file)}")`, { unicodeRange }));
 
     for (const face of fontFaces) document.fonts.add(face);
 
@@ -350,12 +352,24 @@
   };
 
   const closePopup = async (host) => {
+    if (document.hidden) {
+      host.remove();
+      return;
+    }
+
     host.setAttribute(CLOSING_ATTRIBUTE, "");
+
+    const animations = host.shadowRoot.getAnimations();
+
+    if (!animations.length) {
+      host.remove();
+      return;
+    }
 
     const controller = new AbortController();
 
     await Promise.race([
-      Promise.allSettled(host.shadowRoot.getAnimations().map((animation) => animation.finished)),
+      Promise.allSettled(animations.map((animation) => animation.finished)),
       new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { signal: controller.signal }))
     ]);
 
